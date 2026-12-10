@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Indian City Life 3D</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#91c9ee;font-family:system-ui,Arial}
+  #game{position:fixed;inset:0} canvas{display:block}
+  #hud{position:fixed;top:12px;left:12px;color:white;text-shadow:0 2px 5px #000;font-weight:700;pointer-events:none}
+  #title{font-size:17px;letter-spacing:1px} #hint{font-size:12px;font-weight:500;margin-top:3px}
+  #help{position:fixed;right:12px;top:12px;color:#fff;background:#10243a99;padding:8px 11px;border-radius:12px;font-size:12px}
+  #joystick{position:fixed;left:22px;bottom:24px;width:120px;height:120px;border-radius:50%;background:#ffffff35;border:2px solid #ffffff85;touch-action:none}
+  #stick{position:absolute;left:34px;top:34px;width:48px;height:48px;border-radius:50%;background:#fff9;border:2px solid white}
+  #buttons{position:fixed;right:22px;bottom:26px;display:flex;gap:12px;align-items:end}
+  .btn{border:2px solid #fff9;background:#142b46a8;color:white;border-radius:50%;width:68px;height:68px;font-size:12px;font-weight:800;touch-action:none}
+  #toast{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);color:#fff;background:#10243acc;padding:7px 12px;border-radius:20px;font-size:12px;white-space:nowrap}
+  @media (pointer:fine){#joystick,#buttons{opacity:.5}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud"><div id="title">INDIAN CITY LIFE 3D</div><div id="hint">Explore the city • Walk anywhere</div></div>
+<div id="help">WASD / Arrow keys · Space = jump</div>
+<div id="joystick"><div id="stick"></div></div>
+<div id="buttons"><button class="btn" id="jump">JUMP</button></div>
+<div id="toast">Move with the joystick or keyboard</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x91c9ee);
+scene.fog = new THREE.Fog(0x91c9ee, 65, 220);
+const camera = new THREE.PerspectiveCamera(65, innerWidth/innerHeight, .1, 350);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.querySelector('#game').appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xd9efff,0x657044,2.0));
+const sun=new THREE.DirectionalLight(0xfff1d5,2.2);
+sun.position.set(-45,75,35); sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024); sun.shadow.camera.left=-90;sun.shadow.camera.right=90;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;
+scene.add(sun);
+
+const mat=(color,roughness=1)=>new THREE.MeshStandardMaterial({color,roughness});
+const groundMat=mat(0x78945c), roadMat=mat(0x343b43), pavementMat=mat(0xb5b4a7);
+const white=mat(0xf2eee0), dark=mat(0x29323a), glass= new THREE.MeshStandardMaterial({color:0x83c4d8,roughness:.25,metalness:.15});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;scene.add(ground);
+
+function box(parent,x,y,z,sx,sy,sz,material,shadow=true){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);m.position.set(x,y,z);
+ m.castShadow=shadow;m.receiveShadow=true;parent.add(m);return m;
+}
+// Roads in a simple Indian neighbourhood grid
+for(let i=-4;i<=4;i++){
+ let p=i*28;
+ box(scene,0,.005,p,500,.03,9,roadMat,false);
+ box(scene,p,.006,0,9,.03,500,roadMat,false);
+ for(let k=-8;k<=8;k++){
+  let q=k*28;
+  if(Math.abs(q)<245){
+   box(scene,0,.026,p+4.9,500,.06,1.2,pavementMat,false);
+   box(scene,p+4.9,.026,0,1.2,.06,500,pavementMat,false);
+   // dashed road markings
+   for(let d=-8;d<=8;d+=2){
+    box(scene,d*14,.035,p,2.2,.025,.12,white,false);
+    box(scene,p,.035,d*14,.12,.025,2.2,white,false);
+   }
+   break;
+  }
+ }
+}
+// buildings in city blocks
+const buildingColors=[0xe6b98b,0xd9d2bd,0xd98f72,0xb9c9bd,0xe5d7a8,0xb9b5d4,0xc9a48b];
+for(let gx=-4;gx<=4;gx++) for(let gz=-4;gz<=4;gz++){
+ if(Math.abs(gx)>3||Math.abs(gz)>3) continue;
+ for(let a=0;a<3;a++) for(let b=0;b<3;b++){
+  const x=gx*28+(a-1)*7.1, z=gz*28+(b-1)*7.1;
+  if(Math.abs(x)<11&&Math.abs(z)<11) continue;
+  const h=5+Math.random()*13, w=4.5+Math.random()*1.4, dep=4.5+Math.random()*1.4;
+  const c=buildingColors[Math.floor(Math.random()*buildingColors.length)];
+  const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+  box(g,0,h/2,0,w,h,dep,mat(c));
+  // flat rooftop and parapet
+  box(g,0,h+.12,0,w+.15,.25,dep+.15,mat(0xb9a995));
+  // windows on front
+  for(let yy=1.5;yy<h-1;yy+=2.5){
+   for(let xx=-w/2+1;xx<w/2-.3;xx+=1.5){
+    box(g,xx,yy,dep/2+.012,.72,1.05,.04,glass,false);
+   }
+  }
+  // shopfront on some ground floors
+  if(Math.random()>.55){
+   box(g,0,.9,dep/2+.04,w*.65,1.6,.12,mat(0x397e79),false);
+   box(g,0,1.85,dep/2+.08,w*.8,.18,.25,mat(0xf0c14d),false);
+  }
+ }
+}
+// trees
+function tree(x,z){
+ const trunk= new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2.2,7),mat(0x765036));trunk.position.set(x,1.1,z);trunk.castShadow=true;scene.add(trunk);
+ const crown=new THREE.Mesh(new THREE.SphereGeometry(1.45,9,7),mat([0x34764b,0x43864d,0x568d48][Math.floor(Math.random()*3)]));
+ crown.position.set(x,3.0,z);crown.scale.set(1,1.15,1);crown.castShadow=true;scene.add(crown);
+}
+for(let x=-100;x<=100;x+=14)for(let z=-100;z<=100;z+=14){if(Math.random()>.65)tree(x+(Math.random()-.5)*3,z+(Math.random()-.5)*3);}
+
+// player character
+const player=new THREE.Group();scene.add(player);
+const skin=mat(0xb97850), shirt=mat(0x2466a6), pants=mat(0x303b50), shoe=mat(0x202328);
+const torso= new THREE.Mesh(new THREE.CapsuleGeometry(.42,.75,4,8),shirt);torso.position.y=1.35;torso.castShadow=true;player.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.29,12,10),skin);head.position.y=2.12;head.castShadow=true;player.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.3,10,7,0,Math.PI*2,0,Math.PI*.55),mat(0x24201e));hair.position.y=2.24;player.add(hair);
+const legs=[];
+for(const x of [-.2,.2]){
+ const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.14,.55,3,6),pants);leg.position.set(x,.55,0);leg.castShadow=true;player.add(leg);legs.push(leg);
+ const foot=box(player,x,.13,.12,.25,.18,.42,shoe);
+}
+const arms=[];
+for(const x of [-.53,.53]){
+ const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.58,3,6),skin);arm.position.set(x,1.38,0);arm.rotation.z=x<0?-.12:.12;player.add(arm);arms.push(arm);
+}
+player.position.set(0,0,3);
+
+let moveX=0,moveY=0,vy=0,onGround=true,walkT=0;
+const keys={};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space')jump()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function jump(){if(onGround){vy=7.2;onGround=false;document.querySelector('#toast').textContent='Nice jump! Explore the city';}}
+document.querySelector('#jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+const joy=document.querySelector('#joystick'),stick=document.querySelector('#stick');let joyId=null;
+joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);updateJoy(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)updateJoy(e)});
+function updateJoy(e){const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const len=Math.hypot(dx,dy),max=40;if(len>max){dx*=max/len;dy*=max/len}moveX=dx/max;moveY=dy/max;stick.style.transform=`translate(${dx}px,${dy}px)`;}
+function resetJoy(e){if(e.pointerId===joyId){joyId=null;moveX=0;moveY=0;stick.style.transform='translate(0,0)'}}
+joy.addEventListener('pointerup',resetJoy);joy.addEventListener('pointercancel',resetJoy);
+
+const clock=new THREE.Clock();
+const cameraTarget=new THREE.Vector3();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ let ix=moveX, iz=moveY;
+ if(keys.a||keys.arrowleft)ix-=1;if(keys.d||keys.arrowright)ix+=1;
+ if(keys.w||keys.arrowup)iz-=1;if(keys.s||keys.arrowdown)iz+=1;
+ const len=Math.hypot(ix,iz);if(len>1){ix/=len;iz/=len}
+ const moving=len>.08;
+ // camera-relative movement
+ const forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();
+ const right=new THREE.Vector3().crossVectors(forward,new THREE.Vector3(0,1,0)).normalize();
+ const dir=forward.multiplyScalar(-iz).add(right.multiplyScalar(ix));
+ if(moving){
+  player.position.addScaledVector(dir,dt*5.2);
+  player.rotation.y=Math.atan2(dir.x,dir.z);
+  walkT+=dt*10;legs[0].rotation.x=Math.sin(walkT)*.55;legs[1].rotation.x=-Math.sin(walkT)*.55;
+  arms[0].rotation.x=-Math.sin(walkT)*.35;arms[1].rotation.x=Math.sin(walkT)*.35;
+ }else{legs.forEach(l=>l.rotation.x*=.8);arms.forEach(a=>a.rotation.x*=.8)}
+ vy-=18*dt;player.position.y+=vy*dt;if(player.position.y<0){player.position.y=0;vy=0;onGround=true}
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-135,135);
+ player.position.z=THREE.MathUtils.clamp(player.position.z,-135,135);
+ cameraTarget.set(player.position.x,player.position.y+1.6,player.position.z);
+ const desired=new THREE.Vector3(player.position.x,player.position.y+5.2,player.position.z+9.5);
+ camera.position.lerp(desired,1-Math.pow(.001,dt));
+ camera.lookAt(cameraTarget);
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
